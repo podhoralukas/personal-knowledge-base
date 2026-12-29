@@ -40,6 +40,7 @@ from kb.models import (
     Item,
     ItemView,
     Kind,
+    SessionSection,
     Tag,
     Taxonomy,
     ThoughtEdit,
@@ -52,11 +53,12 @@ from kb.owner_tags import allow_tag, tag_item, untag_item
 from kb.pipeline.fetch import FetchError
 from kb.pipeline.run import Pipeline
 from kb.search import SearchResults, search
+from kb.sessions import import_folder
 from kb.storage import TagExists
 from kb.storage.opensearch import OpenSearchStorage
 from kb.taxonomy import TagNotFound, add_tag, deletable_tags, delete_tag, describe_tag, rename_tag, retag_targets
 from kb.ui import ui_router
-from kb.versions import LastVersion, delete_version
+from kb.versions import LastVersion, SessionReadOnly, delete_version
 
 log = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)
@@ -93,6 +95,17 @@ class Note(BaseModel):
     notes: str = Field(max_length=NOTE_MAX_CHARS)
 
 
+class ImportFailure(BaseModel):
+    file: str
+    reason: str
+
+
+class SessionsImported(BaseModel):
+    files: int = Field(description="Summary Files imported, or already in the knowledge base")
+    embedding: int = Field(description="Of those, being embedded now")
+    failed: list[ImportFailure]
+
+
 class RetagAccepted(BaseModel):
     taxonomy_version: int
     item_count: int
@@ -104,6 +117,7 @@ class TaxonomyStats(BaseModel):
     counts: dict[str, int] = Field(description="Items under each Tag, sub-tags included")
     deletable: list[str] = Field(description="Tags nothing uses and without sub-tags")
     retag_candidates: int = Field(description="Items a re-tag without `all` reaches (POST /taxonomy/retag)")
+    retag_all: int = Field(description="Items a re-tag with `all` reaches: every one but the Sessions")
 
 
 def web_app_built() -> bool:
@@ -135,7 +149,7 @@ class WebApp(StaticFiles):
 def create_app(settings: Settings | None = None, pipeline: Pipeline | None = None) -> FastAPI:
     """`pipeline` is injected by tests; in production it is built from settings on startup."""
     settings = settings or get_settings()
-    agents = mcp_server(lambda: app.state.pipeline, Background())
+    agents = mcp_server(lambda: app.state.pipeline, Background(), settings.session_summary_dir)
     mcp_endpoint = agents.streamable_http_app().routes[0].endpoint
 
     @asynccontextmanager
@@ -270,6 +284,22 @@ def create_app(settings: Settings | None = None, pipeline: Pipeline | None = Non
         except ValueError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
 
+    @app.post("/sessions/import", status_code=status.HTTP_202_ACCEPTED, response_model=SessionsImported)
+    def import_sessions(background: BackgroundTasks, pipe: Pipe, _: Auth) -> SessionsImported:
+        """Rebuild from the folder: store every Summary File the knowledge base does not have, and embed again a
+        Version whose embedding failed. Running it again changes nothing."""
+        if settings.session_summary_dir is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "SESSION_SUMMARY_DIR is not set")
+        versions, failed = import_folder(pipe, settings.session_summary_dir)
+        pending = [v for v in versions if v.status is VersionStatus.PENDING]
+        for version in pending:
+            background.add_task(pipe.enrich, version)
+        return SessionsImported(
+            files=len(versions),
+            embedding=len(pending),
+            failed=[ImportFailure(file=file, reason=reason) for file, reason in failed],
+        )
+
     @app.get("/search", response_model=SearchResults)
     async def search_items(
         q: Annotated[str, Query(min_length=1)],
@@ -278,8 +308,10 @@ def create_app(settings: Settings | None = None, pipeline: Pipeline | None = Non
         saved: Saved,
         tag: str | None = None,
         kind: Kind | None = None,
+        section: SessionSection | None = None,
     ) -> SearchResults:
-        return await search(pipe.storage, pipe.llm, q, tag, saved, kind)
+        """Best match first. `section` looks only in that section of Session Summaries, by keywords alone."""
+        return await search(pipe.storage, pipe.llm, q, tag, saved, kind, section)
 
     @app.get("/items", response_model=list[ItemView])
     def list_items(pipe: Pipe, _: Auth, saved: Saved, tag: str | None = None, kind: Kind | None = None) -> list[Item]:
@@ -353,10 +385,10 @@ def create_app(settings: Settings | None = None, pipeline: Pipeline | None = Non
 
     @app.delete("/versions/{version_id}", status_code=status.HTTP_204_NO_CONTENT)
     def remove_version(version_id: str, pipe: Pipe, _: Auth) -> None:
-        """The Item then shows its newest remaining Version; its last one cannot be deleted."""
+        """The Item then shows its newest remaining Version; its last one cannot be deleted, nor a Session Summary."""
         try:
             deleted = delete_version(pipe.storage, version_id)
-        except LastVersion as exc:
+        except (LastVersion, SessionReadOnly) as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
         if not deleted:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "no such version")
@@ -375,6 +407,7 @@ def create_app(settings: Settings | None = None, pipeline: Pipeline | None = Non
             counts=pipe.storage.count_items(tags),
             deletable=sorted(deletable_tags(pipe.storage)),
             retag_candidates=len(retag_targets(pipe.storage)),
+            retag_all=len(retag_targets(pipe.storage, every_item=True)),
         )
 
     @app.post("/taxonomy/tags", status_code=status.HTTP_201_CREATED, response_model=Tag)

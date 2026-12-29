@@ -27,6 +27,40 @@ _ENRICHMENT = {
     }
 }
 
+# A Session Summary as its Version keeps it. Prose is not searched on the Version (the Item carries the text),
+# so it is stored unindexed, as the other Version text is.
+_PROSE = {"type": "text", "index": False}
+_SESSION = {
+    "properties": {
+        "meta": {
+            "properties": {
+                "agent": {"type": "keyword"},
+                "session_id": {"type": "keyword"},
+                "folder": {"type": "keyword"},
+                "branch": {"type": "keyword"},
+                "repo_url": {"type": "keyword"},
+                "model": {"type": "keyword"},
+                "transcript_path": {"type": "keyword"},
+            }
+        },
+        "after_the_fact": {"type": "boolean"},
+        "summary": {
+            "properties": {
+                "title": _PROSE,
+                "status": {"type": "keyword"},
+                "goal": _PROSE,
+                "outcome": _PROSE,
+                "decisions": {"properties": {"decision": _PROSE, "reason": _PROSE, "rejected": _PROSE}},
+                "problems": {"properties": {"symptom": _PROSE, "cause": _PROSE, "fix": _PROSE}},
+                "dropped": _PROSE,
+                "todo": _PROSE,
+                "sources": _PROSE,
+                "keywords": _PROSE,
+            }
+        },
+    }
+}
+
 VERSIONS = {
     "settings": _KNN_SETTINGS,
     "mappings": {
@@ -47,6 +81,7 @@ VERSIONS = {
             "error": {"type": "text", "index": False},
             "owner_tags": {"type": "keyword"},
             "note": {"type": "text", "index": False},
+            "session": _SESSION,
         },
     },
 }
@@ -67,6 +102,8 @@ ITEMS = {
             "summary": {"type": "text"},
             "key_points": {"type": "text"},
             "text": {"type": "text"},
+            "decisions": {"type": "text"},
+            "problems": {"type": "text"},
             "tags": {"type": "keyword"},
             "taxonomy_version": {"type": "integer"},
             "embedding": _EMBEDDING,

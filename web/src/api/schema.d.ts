@@ -135,6 +135,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Sessions
+         * @description Rebuild from the folder: store every Summary File the knowledge base does not have, and embed again a
+         *     Version whose embedding failed. Running it again changes nothing.
+         */
+        post: operations["import_sessions_sessions_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -142,7 +163,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search Items */
+        /**
+         * Search Items
+         * @description Best match first. `section` looks only in that section of Session Summaries, by keywords alone.
+         */
         get: operations["search_items_search_get"];
         put?: never;
         post?: never;
@@ -320,7 +344,7 @@ export interface paths {
         post?: never;
         /**
          * Remove Version
-         * @description The Item then shows its newest remaining Version; its last one cannot be deleted.
+         * @description The Item then shows its newest remaining Version; its last one cannot be deleted, nor a Session Summary.
          */
         delete: operations["remove_version_versions__version_id__delete"];
         options?: never;
@@ -439,6 +463,11 @@ export interface components {
             version_id: string;
         };
         /**
+         * Agent
+         * @enum {string}
+         */
+        Agent: "claude-code" | "codex";
+        /**
          * Annotations
          * @description The Owner's corrections; they survive every new Capture and re-tag.
          */
@@ -479,7 +508,27 @@ export interface components {
          * Channel
          * @enum {string}
          */
-        Channel: "extension" | "rss" | "manual" | "retag" | "written" | "mcp";
+        Channel: "extension" | "rss" | "manual" | "retag" | "written" | "mcp" | "session";
+        /** Decision */
+        Decision: {
+            /**
+             * Decision
+             * @description What was decided, naming the exact thing it applies to
+             */
+            decision: string;
+            /**
+             * Reason
+             * @description Why it was decided this way
+             * @default
+             */
+            reason: string;
+            /**
+             * Rejected
+             * @description The alternative that was not taken
+             * @default
+             */
+            rejected: string;
+        };
         /**
          * Enrichment
          * @description Everything the pipeline derives from a Version's content, plus how it was produced.
@@ -524,6 +573,13 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** ImportFailure */
+        ImportFailure: {
+            /** File */
+            file: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * ItemView
@@ -574,7 +630,7 @@ export interface components {
          * Kind
          * @enum {string}
          */
-        Kind: "article" | "thought";
+        Kind: "article" | "thought" | "session";
         /** Login */
         Login: {
             /** Token */
@@ -626,6 +682,8 @@ export interface components {
             annotations?: components["schemas"]["Annotations"];
             /** Score */
             score: number;
+            /** Matched */
+            matched?: string[];
         };
         /** NewTag */
         NewTag: {
@@ -647,6 +705,26 @@ export interface components {
             /** Path */
             path: string;
         };
+        /** Problem */
+        Problem: {
+            /**
+             * Symptom
+             * @description What was seen to go wrong, with the exact error string
+             */
+            symptom: string;
+            /**
+             * Cause
+             * @description What turned out to cause it
+             * @default
+             */
+            cause: string;
+            /**
+             * Fix
+             * @description What solved it
+             * @default
+             */
+            fix: string;
+        };
         /** RetagAccepted */
         RetagAccepted: {
             /** Taxonomy Version */
@@ -660,6 +738,141 @@ export interface components {
             items: components["schemas"]["Match"][];
             /** Semantic */
             semantic: boolean;
+        };
+        /**
+         * SessionMeta
+         * @description Where a Session ran and how to get back to it, as the agent reports it (D56).
+         */
+        SessionMeta: {
+            agent: components["schemas"]["Agent"];
+            /**
+             * Session Id
+             * @description The agent's own id of the Session
+             */
+            session_id: string;
+            /**
+             * Folder
+             * @description The folder the Session was started in, where it can be resumed
+             */
+            folder: string;
+            /**
+             * Branch
+             * @description The git branch, if any
+             * @default
+             */
+            branch: string;
+            /**
+             * Repo Url
+             * @description The git remote's URL, if any, without credentials
+             * @default
+             */
+            repo_url: string;
+            /**
+             * Model
+             * @description The model running the Session
+             * @default
+             */
+            model: string;
+            /**
+             * Transcript Path
+             * @description The agent's own file with the full Session
+             * @default
+             */
+            transcript_path: string;
+        };
+        /**
+         * SessionRecord
+         * @description A Session Summary as its Version keeps it, read-only (D42, D56).
+         */
+        SessionRecord: {
+            meta: components["schemas"]["SessionMeta"];
+            summary: components["schemas"]["SessionSummary"];
+            /**
+             * After The Fact
+             * @default false
+             */
+            after_the_fact: boolean;
+        };
+        /**
+         * SessionSection
+         * @description The sections of a Session Summary that search can look in on their own (D45).
+         * @enum {string}
+         */
+        SessionSection: "decisions" | "problems";
+        /**
+         * SessionStatus
+         * @enum {string}
+         */
+        SessionStatus: "done" | "partial" | "blocked" | "abandoned";
+        /**
+         * SessionSummary
+         * @description What the agent writes about a Session (D43). Empty sections are left out, so a small Session stays short.
+         */
+        SessionSummary: {
+            /**
+             * Title
+             * @description What the Session was about
+             */
+            title: string;
+            /** @description Where the work ended: done, partial (more to do), blocked (waiting on something) or abandoned */
+            status: components["schemas"]["SessionStatus"];
+            /**
+             * Goal
+             * @description What the Owner set out to do
+             * @default
+             */
+            goal: string;
+            /**
+             * Outcome
+             * @description What exists or is known now that was not before
+             * @default
+             */
+            outcome: string;
+            /**
+             * Decisions
+             * @description Choices made, each with its reason
+             */
+            decisions?: components["schemas"]["Decision"][];
+            /**
+             * Problems
+             * @description Things that went wrong and were worked out
+             */
+            problems?: components["schemas"]["Problem"][];
+            /**
+             * Dropped
+             * @description Ideas or work given up on the way, and why
+             */
+            dropped?: string[];
+            /**
+             * Todo
+             * @description What is left to do
+             */
+            todo?: string[];
+            /**
+             * Sources
+             * @description Documents, links and tickets the work relied on
+             */
+            sources?: string[];
+            /**
+             * Keywords
+             * @description Exact identifiers and error strings for keyword search: functions, config keys, commands
+             */
+            keywords?: string[];
+        };
+        /** SessionsImported */
+        SessionsImported: {
+            /**
+             * Files
+             * @description Summary Files imported, or already in the knowledge base
+             */
+            files: number;
+            /**
+             * Embedding
+             * @description Of those, being embedded now
+             */
+            embedding: number;
+            /** Failed */
+            failed: components["schemas"]["ImportFailure"][];
         };
         /**
          * Tag
@@ -724,6 +937,11 @@ export interface components {
              * @description Items a re-tag without `all` reaches (POST /taxonomy/retag)
              */
             retag_candidates: number;
+            /**
+             * Retag All
+             * @description Items a re-tag with `all` reaches: every one but the Sessions
+             */
+            retag_all: number;
         };
         /**
          * ThoughtEdit
@@ -813,6 +1031,7 @@ export interface components {
              * @default
              */
             note: string;
+            session?: components["schemas"]["SessionRecord"] | null;
         };
         /**
          * VersionStatus
@@ -1031,12 +1250,33 @@ export interface operations {
             };
         };
     };
+    import_sessions_sessions_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionsImported"];
+                };
+            };
+        };
+    };
     search_items_search_get: {
         parameters: {
             query: {
                 q: string;
                 tag?: string | null;
                 kind?: components["schemas"]["Kind"] | null;
+                section?: components["schemas"]["SessionSection"] | null;
                 /** @description Saved on or after (UTC day) */
                 from?: string | null;
                 /** @description Saved on or before (UTC day) */

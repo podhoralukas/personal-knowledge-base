@@ -21,6 +21,7 @@
   --llm: #9a5b06;    --llm-tint: #fbf1e1;
   --db: #1b7656;     --db-tint: #e2f3eb;
   --web: #5d6573;    --web-tint: #eef0f3;
+  --files: #96406f;  --files-tint: #f9ebf3;
   --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
@@ -33,6 +34,7 @@
     --llm: #eeb45e;    --llm-tint: #2c2213;
     --db: #5fcca0;     --db-tint: #12281e;
     --web: #a7afbd;    --web-tint: #1d242f;
+    --files: #f08fc0;  --files-tint: #2c1825;
     color-scheme: dark;
   }
 }
@@ -43,6 +45,7 @@
   --llm: #eeb45e;    --llm-tint: #2c2213;
   --db: #5fcca0;     --db-tint: #12281e;
   --web: #a7afbd;    --web-tint: #1d242f;
+  --files: #f08fc0;  --files-tint: #2c1825;
   color-scheme: dark;
 }
 
@@ -125,6 +128,7 @@ ol.adrs p { color: var(--muted); font-size: 0.95rem; }
 .z-llm    { --z: var(--llm);    --zt: var(--llm-tint); }
 .z-db     { --z: var(--db);     --zt: var(--db-tint); }
 .z-web    { --z: var(--web);    --zt: var(--web-tint); }
+.z-files  { --z: var(--files);  --zt: var(--files-tint); }
 
 svg text { font-family: var(--font-body); fill: var(--fg); }
 svg .box { fill: var(--zt); stroke: var(--z); stroke-width: 1.5; }
@@ -155,13 +159,14 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
 <header class="hero">
   <p class="eyebrow">Personal Knowledge Base · architecture walkthrough</p>
   <h1>How a saved article becomes searchable</h1>
-  <p class="lead">One click in the browser sends a page to a local FastAPI app. The app turns it into a summary, an embedding and a few tags, and stores it in OpenSearch. The web app, scripts and any AI chat (over MCP) then search the same store through the same code.</p>
+  <p class="lead">One click in the browser sends a page to a local FastAPI app. The app turns it into a summary, an embedding and a few tags, and stores it in OpenSearch. The web app, scripts and any AI chat (over MCP) then search the same store through the same code. Coding agents use the same door to save a summary of a session when the owner asks for one.</p>
   <div class="legend" aria-label="Colour key used in every diagram">
     <span class="z-client"><i></i>Clients</span>
     <span class="z-app"><i></i>The app (kb-app container)</span>
     <span class="z-llm"><i></i>LLM provider (OpenAI-compatible)</span>
     <span class="z-db"><i></i>OpenSearch (kb-opensearch container)</span>
     <span class="z-web"><i></i>The open web</span>
+    <span class="z-files"><i></i>Files on the owner's machine</span>
   </div>
   <nav class="toc" aria-label="Sections">
     <a href="#overview">System overview</a>
@@ -169,6 +174,7 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
     <a href="#search">Search</a>
     <a href="#storage">Storage model</a>
     <a href="#mcp">MCP server</a>
+    <a href="#sessions">Session Summaries</a>
     <a href="#decisions">Design decisions</a>
   </nav>
 </header>
@@ -177,13 +183,13 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
 <section id="overview">
   <header>
     <p class="eyebrow">1 · System overview</p>
-    <h2>Four clients, one app, one database</h2>
+    <h2>Five clients, one app, one database</h2>
     <p>Everything runs on the owner's machine in two Docker containers, published on localhost only. Every client signs in with the same <code>API_TOKEN</code>.</p>
   </header>
 
   <figure>
     <div class="fig-scroll">
-    <svg viewBox="0 0 1160 590" role="img" aria-label="Browser extension, web app, scripts and AI chat call the kb-app container through a token check. The JSON API and the MCP server both call the same pipeline and search code, which calls the LLM provider, fetches web pages when needed, and reads and writes OpenSearch. OpenSearch snapshots to a backup folder every two hours.">
+    <svg viewBox="0 0 1160 700" role="img" aria-label="Browser extension, web app, scripts, AI chat and coding agents call the kb-app container through a token check. The JSON API and the MCP server both call the same pipeline and search code, which calls the LLM provider, fetches web pages when needed, and reads and writes OpenSearch. OpenSearch snapshots to a backup folder every two hours. The MCP server also saves Session Summaries, which writes a Summary File to a folder on the owner's machine and stores the summary through the pipeline.">
       <defs>
         <marker id="o-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
         <marker id="o-ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -209,6 +215,11 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
         <rect class="box" x="20" y="380" width="190" height="76" rx="9"/>
         <text class="t" x="115" y="412" text-anchor="middle">AI chat</text>
         <text class="s" x="115" y="434" text-anchor="middle">any MCP client, e.g. Claude</text>
+
+        <rect class="box" x="20" y="475" width="190" height="76" rx="9"/>
+        <text class="t" x="115" y="503" text-anchor="middle">Coding agent</text>
+        <text class="s" x="115" y="523" text-anchor="middle">Claude Code · Codex</text>
+        <text class="s" x="115" y="541" text-anchor="middle">with the session-summary skill</text>
       </g>
 
       <!-- client arrows -->
@@ -220,14 +231,16 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
       <text class="lbl" x="255" y="290" text-anchor="middle">bearer</text>
       <path class="arr" d="M210,418 H298" marker-end="url(#o-ah)"/>
       <text class="lbl" x="255" y="410" text-anchor="middle">bearer</text>
+      <path class="arr" d="M210,513 H298" marker-end="url(#o-ah)"/>
+      <text class="lbl" x="255" y="505" text-anchor="middle">bearer</text>
 
       <!-- app container -->
       <g class="z-app">
-        <rect class="zone" x="280" y="24" width="500" height="476" rx="14"/>
+        <rect class="zone" x="280" y="24" width="500" height="600" rx="14"/>
         <text class="zl" x="298" y="50">kb-app · FastAPI · localhost:8000</text>
 
-        <rect class="plain" x="300" y="70" width="36" height="406" rx="6"/>
-        <text class="s" x="318" y="273" text-anchor="middle" transform="rotate(-90 318 273)">API_TOKEN check</text>
+        <rect class="plain" x="300" y="70" width="36" height="530" rx="6"/>
+        <text class="s" x="318" y="335" text-anchor="middle" transform="rotate(-90 318 335)">API_TOKEN check</text>
 
         <rect class="box" x="360" y="70" width="180" height="260" rx="9"/>
         <text class="t" x="450" y="98" text-anchor="middle">JSON API</text>
@@ -238,12 +251,14 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
         <text class="m" x="378" y="216">     /taxonomy …</text>
         <text class="m" x="378" y="238">     /versions …</text>
         <text class="m" x="378" y="260">POST /auth/login</text>
+        <text class="m" x="378" y="282">POST /sessions/import</text>
 
-        <rect class="box" x="360" y="360" width="180" height="116" rx="9"/>
+        <rect class="box" x="360" y="360" width="180" height="196" rx="9"/>
         <text class="t" x="450" y="386" text-anchor="middle">MCP server</text>
         <text class="s" x="450" y="404" text-anchor="middle">streamable HTTP at /mcp</text>
         <text class="m" x="450" y="432" text-anchor="middle">search · write_thought</text>
-        <text class="m" x="450" y="452" text-anchor="middle">tag_item · list_tags</text>
+        <text class="m" x="450" y="452" text-anchor="middle">save_session_summary</text>
+        <text class="m" x="450" y="472" text-anchor="middle">tag_item · list_tags</text>
 
         <rect class="box" x="580" y="70" width="180" height="406" rx="9"/>
         <text class="t" x="670" y="98" text-anchor="middle">Pipeline</text>
@@ -263,7 +278,13 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
         <text class="s" x="670" y="392" text-anchor="middle">embed the query,</text>
         <text class="s" x="670" y="410" text-anchor="middle">BM25 + k-NN on items,</text>
         <text class="s" x="670" y="428" text-anchor="middle">20 best matches</text>
+
+        <rect class="box" x="580" y="496" width="180" height="104" rx="9"/>
+        <text class="t" x="670" y="524" text-anchor="middle">Session saving</text>
+        <text class="s" x="670" y="546" text-anchor="middle">Project · Summary File ·</text>
+        <text class="s" x="670" y="564" text-anchor="middle">Version · embed only</text>
       </g>
+      <path class="arr" d="M670,496 V478" marker-end="url(#o-ahs)"/>
       <path class="arr" d="M670,156 V168" marker-end="url(#o-ahs)"/>
       <path class="arr" d="M670,196 V208" marker-end="url(#o-ahs)"/>
       <path class="arr" d="M670,236 V248" marker-end="url(#o-ahs)"/>
@@ -274,9 +295,11 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
       <path class="arr" d="M336,203 H358" marker-end="url(#o-ahs)"/>
       <path class="arr" d="M336,298 H358" marker-end="url(#o-ahs)"/>
       <path class="arr" d="M336,418 H358" marker-end="url(#o-ahs)"/>
+      <path class="arr" d="M336,513 H358" marker-end="url(#o-ahs)"/>
       <!-- API/MCP to core -->
       <path class="arr" d="M540,200 H578" marker-end="url(#o-ah)"/>
       <path class="arr" d="M540,418 H578" marker-end="url(#o-ah)"/>
+      <path class="arr" d="M540,530 H578" marker-end="url(#o-ah)"/>
 
       <!-- externals -->
       <g class="z-llm">
@@ -310,7 +333,7 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
 
         <rect class="plain" x="840" y="512" width="300" height="62" rx="9"/>
         <text class="t" x="856" y="538">Backups</text>
-        <text class="s" x="856" y="558">snapshot every 2 h into KB_BACKUP_DIR, kept 14 days</text>
+        <text class="s" x="856" y="558">every 2 h into KB_BACKUP_DIR, kept 14 days</text>
       </g>
       <path class="arr" d="M990,476 V510" marker-end="url(#o-ah)"/>
 
@@ -321,9 +344,19 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
       <text class="lbl" x="800" y="246" text-anchor="middle">fetch</text>
       <path class="arr" d="M762,400 H838" marker-start="url(#o-ah)" marker-end="url(#o-ah)"/>
       <text class="lbl" x="800" y="392" text-anchor="middle">read / write</text>
+
+      <!-- summary files -->
+      <g class="z-files">
+        <rect class="box" x="840" y="606" width="300" height="80" rx="9"/>
+        <text class="t" x="856" y="634">Summary Files</text>
+        <text class="s" x="856" y="654">Markdown + projects.yaml, in the folder</text>
+        <text class="s" x="856" y="672">mounted as SESSION_SUMMARY_DIR</text>
+      </g>
+      <path class="arr" d="M760,560 H804 V646 H838" marker-end="url(#o-ah)"/>
+      <text class="lbl" x="808" y="638">write</text>
     </svg>
     </div>
-    <figcaption>The JSON API and the MCP server are two doors into the same Python functions: <code>POST /thoughts</code> and the <code>write_thought</code> tool both call <code>Pipeline.write</code>; <code>GET /search</code> and the <code>search</code> tool both call <code>search()</code>. The storage and the LLM sit behind small interfaces, so tests swap in an in-memory store and a fake LLM.</figcaption>
+    <figcaption>The JSON API and the MCP server are two doors into the same Python functions: <code>POST /thoughts</code> and the <code>write_thought</code> tool both call <code>Pipeline.write</code>; <code>GET /search</code> and the <code>search</code> tool both call <code>search()</code>. Session saving is the one write that also leaves the database: <code>save_session_summary</code> writes a file first, and <code>POST /sessions/import</code> reads the folder back. The storage and the LLM sit behind small interfaces, so tests swap in an in-memory store and a fake LLM.</figcaption>
   </figure>
 
   <div class="notes">
@@ -340,8 +373,12 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
       <p>FastAPI with background tasks. It holds every rule (versions, tags, re-tags); the clients only hold view state. No agent framework, only plain HTTP calls to the LLM.</p>
     </div>
     <div>
+      <h3>Coding agent</h3>
+      <p>Nothing of ours runs beside it. A skill made of instructions tells the agent what to write, and one MCP call does the rest, so it needs no knowledge of the folder or the file format.</p>
+    </div>
+    <div>
       <h3>OpenSearch</h3>
-      <p>The only database. Chosen for its built-in hybrid search (keywords + vectors in one query). Three indices, strict mappings, data in a Docker volume.</p>
+      <p>The only database. Chosen for its built-in hybrid search (keywords + vectors in one query). Three indices, strict mappings, data in a Docker volume. Session Summaries are the one exception to its being the record: their files are.</p>
     </div>
   </div>
 </section>
@@ -492,7 +529,7 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
     </div>
     <div>
       <h3>Tags only from the taxonomy</h3>
-      <p>The tag prompt lists the owner's tag paths with descriptions. Paths the model invents are dropped. Tags the owner removed from this Item are never offered again. An empty taxonomy means no tag call at all.</p>
+      <p>The tag prompt lists the owner's tag paths with descriptions. Paths the model invents are dropped. Tags the owner removed from this Item are never offered again, and neither is any Project (a tag under <code>project/</code>). An empty taxonomy means no tag call at all.</p>
     </div>
     <div>
       <h3>Every result records how it was made</h3>
@@ -502,14 +539,14 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
 
   <div class="table-scroll">
     <table>
-      <thead><tr><th scope="col"></th><th scope="col">Article</th><th scope="col">Thought (own text)</th></tr></thead>
+      <thead><tr><th scope="col"></th><th scope="col">Article</th><th scope="col">Thought (own text)</th><th scope="col">Session Summary</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Comes from</th><td>Extension, or a URL pasted in the web app</td><td>Web app, or the <code>write_thought</code> MCP tool</td></tr>
-        <tr><th scope="row">Fetched</th><td>Yes, or HTML sent by the browser</td><td>No, there is no source</td></tr>
-        <tr><th scope="row">LLM calls</th><td>Summarise, embed, tag</td><td>Embed, tag (never summarised)</td></tr>
-        <tr><th scope="row">Text kept</th><td>Summary and key points; the page text is dropped</td><td>The full text as written: it is the only copy</td></tr>
-        <tr><th scope="row">Visible</th><td>Item fills in once enrichment finishes</td><td>At once; tags and search by meaning follow</td></tr>
-        <tr><th scope="row">Item id</th><td>SHA-256 of the normalised URL</td><td>SHA-256 of the instant it was first written</td></tr>
+        <tr><th scope="row">Comes from</th><td>Extension, or a URL pasted in the web app</td><td>Web app, or the <code>write_thought</code> MCP tool</td><td>A coding agent, through the <code>save_session_summary</code> MCP tool</td></tr>
+        <tr><th scope="row">Fetched</th><td>Yes, or HTML sent by the browser</td><td>No, there is no source</td><td>No, the agent writes it</td></tr>
+        <tr><th scope="row">LLM calls</th><td>Summarise, embed, tag</td><td>Embed, tag (never summarised)</td><td>Embed only (never summarised or tagged)</td></tr>
+        <tr><th scope="row">Text kept</th><td>Summary and key points; the page text is dropped</td><td>The full text as written: it is the only copy</td><td>The full summary, plus a Summary File for each Version</td></tr>
+        <tr><th scope="row">Visible</th><td>Item fills in once enrichment finishes</td><td>At once; tags and search by meaning follow</td><td>At once; search by meaning follows</td></tr>
+        <tr><th scope="row">Item id</th><td>SHA-256 of the normalised URL</td><td>SHA-256 of the instant it was first written</td><td>SHA-256 of the agent and its own session id</td></tr>
       </tbody>
     </table>
   </div>
@@ -520,12 +557,12 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
   <header>
     <p class="eyebrow">3 · Search</p>
     <h2>Keywords and meaning in one query</h2>
-    <p>The search box and the MCP <code>search</code> tool run the same function. One embedding call per search; OpenSearch does the rest.</p>
+    <p>The search box and the MCP <code>search</code> tool run the same function. One embedding call per search, unless it looks in a single section of Session Summaries; OpenSearch does the rest.</p>
   </header>
 
   <figure>
     <div class="fig-scroll">
-    <svg viewBox="0 0 1100 320" role="img" aria-label="A search query goes two ways: straight to a BM25 keyword match, and through one embedding call to a k-NN vector match. Inside OpenSearch the kb-hybrid pipeline normalises both scores to 0 to 1, averages them with equal weights and returns the 20 best Items.">
+    <svg viewBox="0 0 1100 320" role="img" aria-label="A search query goes two ways: straight to a BM25 keyword match, and through one embedding call to a k-NN vector match. Inside OpenSearch the kb-hybrid pipeline normalises both scores to 0 to 1, averages them with equal weights and returns the 20 best Items, with the Decisions and Problems of a Session Summary that contain the query's words. Without an embedding, because the call failed or the search looks in one section, only the keyword match runs.">
       <defs>
         <marker id="s-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
       </defs>
@@ -542,7 +579,7 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
         <text class="t" x="315" y="220" text-anchor="middle">Embed query</text>
         <text class="s" x="315" y="240" text-anchor="middle">1 embedding call</text>
       </g>
-      <text class="lbl" x="315" y="292" text-anchor="middle">if it fails:</text>
+      <text class="lbl" x="315" y="292" text-anchor="middle">if it fails, or in one section:</text>
       <text class="lbl" x="315" y="307" text-anchor="middle">keywords only</text>
 
       <g class="z-db">
@@ -570,7 +607,7 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
       <g class="z-client">
         <rect class="box" x="920" y="120" width="160" height="80" rx="9"/>
         <text class="t" x="1000" y="148" text-anchor="middle">20 best Items</text>
-        <text class="s" x="1000" y="168" text-anchor="middle">with relative score</text>
+        <text class="s" x="1000" y="168" text-anchor="middle">score, matching lines</text>
         <text class="s" x="1000" y="186" text-anchor="middle">best match first</text>
       </g>
 
@@ -586,6 +623,17 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
     </div>
     <figcaption>Scores are relative to the other results of the same search, and there is no relevance cutoff yet, so the last of the 20 may be only loosely related. The MCP tool tells the agent this and passes the score along.</figcaption>
   </figure>
+
+  <div class="notes">
+    <div>
+      <h3>Search in one section</h3>
+      <p>With the Sessions kind, search can look in Decisions or Problems alone (<code>section</code> on the API and the MCP tool). That is keywords only and costs no embedding call: a Session has one embedding for its whole summary, so meaning cannot be narrowed to a section.</p>
+    </div>
+    <div>
+      <h3>Which line matched</h3>
+      <p>The Item keeps a Session's Decisions and Problems line by line, and every search returns the lines holding the query's words. A Session found by meaning alone may have none. Common words count here, as they do in keyword search.</p>
+    </div>
+  </div>
 </section>
 
 <!-- ================= 4. STORAGE ================= -->
@@ -641,7 +689,7 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
         <text class="zl" x="36" y="240">taxonomy</text>
         <text class="s" x="36" y="262">One document per tag (path such as ai/agents/mcp, plus a description the LLM reads),</text>
         <text class="s" x="36" y="280">and one counter with the taxonomy version. Adding a tag raises the version, and a re-tag</text>
-        <text class="s" x="36" y="298">visits untagged Items and Items tagged with the new tag's parent.</text>
+        <text class="s" x="36" y="298">visits untagged Items and Items tagged with the new tag's parent. Sessions and Projects stay out of it.</text>
       </g>
       <path class="arr" d="M240,112 H268" marker-end="url(#d-ah)"/>
       <path class="arr" d="M490,112 H518" marker-end="url(#d-ah)"/>
@@ -649,7 +697,7 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
       <text class="lbl" x="779" y="104" text-anchor="middle">copied</text>
     </svg>
     </div>
-    <figcaption>The example Item has three Versions. The owner can delete any Version but the last; the Item then shows the newest remaining one. Renaming a tag is the one change applied to old Versions too, because a rename fixes spelling, never meaning.</figcaption>
+    <figcaption>The example Item has three Versions. The owner can delete any Version of an article or a Thought but the last; the Item then shows the newest remaining one. A Session's Versions cannot be deleted. Renaming a tag is the one change applied to old Versions too, because a rename fixes spelling, never meaning.</figcaption>
   </figure>
 </section>
 
@@ -658,15 +706,16 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
   <header>
     <p class="eyebrow">5 · MCP server</p>
     <h2>Any AI chat can use the knowledge base</h2>
-    <p>The app serves an MCP endpoint at <code>/mcp</code> (streamable HTTP, stateless, behind the same bearer token). Agents get four tools that call the same functions the web app uses, so an agent cannot do anything the owner couldn't do in the UI.</p>
+    <p>The app serves an MCP endpoint at <code>/mcp</code> (streamable HTTP, stateless, behind the same bearer token). Agents get five tools that call the same functions the web app uses, so an agent cannot do anything the owner couldn't do in the UI.</p>
   </header>
 
   <div class="table-scroll">
     <table>
       <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Same code as</th></tr></thead>
       <tbody>
-        <tr><th scope="row"><code>search</code></th><td>Hybrid search with optional tag, kind and saved-date filters. Returns 20 Items with summary, key points, note, score and a link into the web app.</td><td><code>GET /search</code></td></tr>
+        <tr><th scope="row"><code>search</code></th><td>Hybrid search with optional tag, kind and saved-date filters, or keywords in one section of Session Summaries. Returns 20 Items with summary, key points, note, matching lines, score and a link into the web app.</td><td><code>GET /search</code></td></tr>
         <tr><th scope="row"><code>write_thought</code></th><td>Saves a Thought. Keyword-searchable at once, tagged and embedded in the background.</td><td><code>POST /thoughts</code></td></tr>
+        <tr><th scope="row"><code>save_session_summary</code></th><td>Saves a summary of an agent session, only when the owner asks: writes its Summary File, stores it at once and embeds it in the background.</td><td><code>POST /sessions/import</code></td></tr>
         <tr><th scope="row"><code>tag_item</code></th><td>Adds one of the owner's tags to an Item, only when the owner asks. The tag survives later captures and re-tags.</td><td><code>POST /items/{id}/tags</code></td></tr>
         <tr><th scope="row"><code>list_tags</code></th><td>Returns the taxonomy: every tag path with its description.</td><td><code>GET /taxonomy</code></td></tr>
       </tbody>
@@ -687,10 +736,162 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
   --header "Authorization: Bearer $API_TOKEN"</pre>
 </section>
 
-<!-- ================= 6. DECISIONS ================= -->
+<!-- ================= 6. SESSIONS ================= -->
+<section id="sessions">
+  <header>
+    <p class="eyebrow">6 · Session Summaries</p>
+    <h2>What a coding session decided, findable months later</h2>
+    <p>When the owner asks, the agent in a Claude Code or Codex session writes down what was decided and fixed, and sends it in one MCP call. Whole conversations stay in the agent's own files; only the summary enters the knowledge base. There is no hook and no reminder: whether a session matters is the owner's call.</p>
+  </header>
+
+  <figure>
+    <div class="fig-scroll">
+    <svg viewBox="0 0 1100 780" role="img" aria-label="Swimlane flowchart of saving a Session Summary. The owner asks and the agent, following the session-summary skill, calls save_session_summary. The app returns the stored Version if the summary is the same as the newest one. It looks up the session's folder in projects.yaml; if the folder has no Project the agent asks the owner and calls again. The app renders the Summary File, checks that it reads back identically and writes it. It stores the Version, shows the Item at once and returns a link. In the background it embeds the summary and stores the embedding. POST /sessions/import rebuilds Versions from the files.">
+      <defs>
+        <marker id="n-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+      </defs>
+
+      <!-- lanes -->
+      <g class="z-client"><rect class="lane" x="20" y="20" width="200" height="740" rx="10"/><rect class="lane-head" x="21" y="21" width="198" height="36" rx="9"/><text class="zl" x="120" y="44" text-anchor="middle">CODING AGENT</text></g>
+      <g class="z-app"><rect class="lane" x="240" y="20" width="360" height="740" rx="10"/><rect class="lane-head" x="241" y="21" width="358" height="36" rx="9"/><text class="zl" x="420" y="44" text-anchor="middle">APP</text></g>
+      <g class="z-files"><rect class="lane" x="620" y="20" width="150" height="740" rx="10"/><rect class="lane-head" x="621" y="21" width="148" height="36" rx="9"/><text class="zl" x="695" y="44" text-anchor="middle">FILES</text></g>
+      <g class="z-llm"><rect class="lane" x="790" y="20" width="140" height="740" rx="10"/><rect class="lane-head" x="791" y="21" width="138" height="36" rx="9"/><text class="zl" x="860" y="44" text-anchor="middle">LLM PROVIDER</text></g>
+      <g class="z-db"><rect class="lane" x="950" y="20" width="130" height="740" rx="10"/><rect class="lane-head" x="951" y="21" width="128" height="36" rx="9"/><text class="zl" x="1015" y="44" text-anchor="middle">OPENSEARCH</text></g>
+
+      <!-- agent -->
+      <g class="z-client">
+        <rect class="box" x="35" y="80" width="170" height="60" rx="9"/>
+        <text class="t" x="120" y="105" text-anchor="middle">Owner asks</text>
+        <text class="s" x="120" y="125" text-anchor="middle">"summarise this session"</text>
+        <rect class="box" x="35" y="170" width="170" height="60" rx="9"/>
+        <text class="t" x="120" y="195" text-anchor="middle">Skill: write it</text>
+        <text class="s" x="120" y="215" text-anchor="middle">sections · secrets redacted</text>
+        <rect class="box" x="35" y="270" width="170" height="60" rx="9"/>
+        <text class="t" x="120" y="295" text-anchor="middle">Asks the owner</text>
+        <text class="s" x="120" y="315" text-anchor="middle">a Project, a new one, none</text>
+        <rect class="box" x="35" y="470" width="170" height="60" rx="9"/>
+        <text class="t" x="120" y="495" text-anchor="middle">Gives the link</text>
+        <text class="s" x="120" y="515" text-anchor="middle">to the Session's Item</text>
+      </g>
+      <path class="arr" d="M120,140 V168" marker-end="url(#n-ah)"/>
+      <path class="arr" d="M120,270 V232" marker-end="url(#n-ah)"/>
+      <text class="lbl" x="128" y="255">calls again</text>
+
+      <!-- app -->
+      <g class="z-app">
+        <rect class="box" x="290" y="170" width="260" height="60" rx="9"/>
+        <text class="t" x="420" y="195" text-anchor="middle">Same as the newest Version?</text>
+        <text class="s" x="420" y="215" text-anchor="middle">yes: returns it, so a retry adds nothing</text>
+
+        <polygon class="plain" points="420,256 520,300 420,344 320,300"/>
+        <text class="t" x="420" y="296" text-anchor="middle" style="font-size:12.5px">Folder has</text>
+        <text class="t" x="420" y="314" text-anchor="middle" style="font-size:12.5px">a Project?</text>
+
+        <rect class="box" x="290" y="380" width="260" height="60" rx="9"/>
+        <text class="t" x="420" y="405" text-anchor="middle">Render the Summary File</text>
+        <text class="s" x="420" y="425" text-anchor="middle">refused unless it reads back identically</text>
+
+        <rect class="box" x="290" y="470" width="260" height="60" rx="9"/>
+        <text class="t" x="420" y="495" text-anchor="middle">Store the Version, show the Item</text>
+        <text class="s" x="420" y="515" text-anchor="middle">Project as its tag · searchable by keywords</text>
+
+        <rect class="box" x="290" y="590" width="260" height="60" rx="9"/>
+        <text class="t" x="420" y="615" text-anchor="middle">Embed the summary</text>
+        <text class="s" x="420" y="635" text-anchor="middle">never summarised, never tagged</text>
+
+        <rect class="box" x="290" y="680" width="260" height="60" rx="9"/>
+        <text class="t" x="420" y="705" text-anchor="middle">Store the embedding</text>
+        <text class="s" x="420" y="725" text-anchor="middle">now searchable by meaning</text>
+      </g>
+      <path class="arr" d="M205,200 H288" marker-end="url(#n-ah)"/>
+      <text class="lbl" x="246" y="192" text-anchor="middle">MCP call</text>
+      <path class="arr" d="M420,230 V254" marker-end="url(#n-ah)"/>
+      <path class="arr" d="M320,300 H207" marker-end="url(#n-ah)"/>
+      <text class="lbl" x="262" y="292" text-anchor="middle">no</text>
+      <path class="arr" d="M420,344 V378" marker-end="url(#n-ah)"/>
+      <text class="lbl" x="432" y="366">yes</text>
+      <path class="arr" d="M420,440 V468" marker-end="url(#n-ah)"/>
+      <path class="arr dash" d="M290,500 H207" marker-end="url(#n-ah)"/>
+      <text class="lbl" x="246" y="492" text-anchor="middle">link</text>
+      <path class="arr" d="M420,530 V588" marker-end="url(#n-ah)"/>
+      <path class="arr" d="M420,650 V678" marker-end="url(#n-ah)"/>
+
+      <!-- phase divider -->
+      <line class="div" x1="20" y1="560" x2="1080" y2="560"/>
+      <text class="s" x="36" y="552">tool call ends here</text>
+      <text class="s" x="36" y="582">background task ↓</text>
+
+      <!-- files -->
+      <g class="z-files">
+        <rect class="box" x="632" y="270" width="126" height="60" rx="9"/>
+        <text class="m" x="695" y="295" text-anchor="middle" style="fill:var(--z)">projects.yaml</text>
+        <text class="s" x="695" y="315" text-anchor="middle">folder → Project</text>
+        <rect class="box" x="632" y="380" width="126" height="60" rx="9"/>
+        <text class="t" x="695" y="405" text-anchor="middle">Summary File</text>
+        <text class="s" x="695" y="425" text-anchor="middle">never rewritten</text>
+      </g>
+      <path class="arr" d="M522,300 H630" marker-start="url(#n-ah)" marker-end="url(#n-ah)"/>
+      <text class="lbl" x="577" y="292" text-anchor="middle">read, record</text>
+      <path class="arr" d="M550,410 H630" marker-end="url(#n-ah)"/>
+      <text class="lbl" x="590" y="402" text-anchor="middle">write</text>
+      <path class="arr dash" d="M695,440 V485 H552" marker-end="url(#n-ah)"/>
+      <text class="lblm" x="624" y="477" text-anchor="middle">POST /sessions/import</text>
+
+      <!-- llm -->
+      <g class="z-llm">
+        <rect class="box" x="802" y="590" width="116" height="60" rx="9"/>
+        <text class="t" x="860" y="615" text-anchor="middle">Embedding</text>
+        <text class="s" x="860" y="635" text-anchor="middle">one call</text>
+      </g>
+      <path class="arr" d="M552,620 H800" marker-start="url(#n-ah)" marker-end="url(#n-ah)"/>
+
+      <!-- opensearch -->
+      <g class="z-db">
+        <rect class="box" x="960" y="470" width="110" height="60" rx="9"/>
+        <text class="mz" x="1015" y="495" text-anchor="middle">versions</text>
+        <text class="mz" x="1015" y="515" text-anchor="middle">items</text>
+        <rect class="box" x="960" y="680" width="110" height="60" rx="9"/>
+        <text class="mz" x="1015" y="705" text-anchor="middle">versions</text>
+        <text class="mz" x="1015" y="725" text-anchor="middle">items</text>
+      </g>
+      <path class="arr" d="M550,515 H958" marker-end="url(#n-ah)"/>
+      <path class="arr" d="M550,710 H958" marker-end="url(#n-ah)"/>
+    </svg>
+    </div>
+    <figcaption>The dashed path rebuilds the knowledge base: <code>POST /sessions/import</code> stores every Summary File it does not have and embeds again any Version whose embedding failed. If Docker is down nothing is written; the agent says so and shows the summary, so it can be saved later.</figcaption>
+  </figure>
+
+  <div class="notes">
+    <div>
+      <h3>What a summary holds</h3>
+      <p>Title and status (done, partial, blocked, abandoned), then Goal, Outcome, Decisions with their reason and rejected alternative, Problems with cause and fix, Dropped, Todo, Sources and Keywords. Empty sections are left out, so a small session stays short.</p>
+    </div>
+    <div>
+      <h3>One Item per session</h3>
+      <p>Summarising the same session again adds a Version and a new file, since the agent and its session id stay the same. The summary is read-only in the knowledge base; the owner's note and tags stay editable, because they never reach the file.</p>
+    </div>
+    <div>
+      <h3>Projects</h3>
+      <p>A session's only tag is its Project, a tag under <code>project/</code>. <code>projects.yaml</code>, kept beside the summaries, maps a folder to one. It fills up as the owner answers, and no LLM ever picks a Project.</p>
+    </div>
+    <div>
+      <h3>Back to the conversation</h3>
+      <p>A Session's page in the web app shows the command that resumes it in the folder it started in, such as <code>claude --resume &lt;id&gt;</code> or <code>codex resume &lt;id&gt;</code>, plus the path of its transcript.</p>
+    </div>
+    <div>
+      <h3>Past sessions</h3>
+      <p>The same skill can summarise an old session from its transcript. The result is marked as written after the fact, and it is dated the day it was written.</p>
+    </div>
+  </div>
+
+  <p>Install the skill by linking it from the root of a clone, here for Claude Code. For Codex, link it into <code>~/.codex/skills</code> instead and register the server with <code>codex mcp add</code>; the README has both.</p>
+  <pre class="cmd">ln -s "$PWD/agent/skills/session-summary" ~/.claude/skills/session-summary</pre>
+</section>
+
+<!-- ================= 7. DECISIONS ================= -->
 <section id="decisions">
   <header>
-    <p class="eyebrow">6 · Design decisions</p>
+    <p class="eyebrow">7 · Design decisions</p>
     <h2>Why it is built this way</h2>
     <p>Each of these is an architecture decision record in <code>docs/adr/</code>.</p>
   </header>
@@ -699,6 +900,7 @@ svg .sep { stroke: var(--z); stroke-width: 1; opacity: 0.5; }
     <li><span class="num">ADR-0002</span><div><strong>Versions keep the summary, not the full page</strong><p>Summarise reads the page once; tagging reads only the summary, so the taxonomy can change and Items be re-tagged without fetching again. Cost: an old Version can't be re-summarised with a better model. Thoughts are the exception and keep their full text.</p></div></li>
     <li><span class="num">ADR-0003</span><div><strong>No agent framework in the capture path</strong><p>v1 used a LangChain agent. v2 is a fixed Python pipeline with two structured-output calls and one embedding call through a thin adapter: deterministic, faster and cheaper. Automation goes through MCP.</p></div></li>
     <li><span class="num">ADR-0004</span><div><strong>The web UI is React over the JSON API</strong><p>The three-pane layout with search as you type outgrew Jinja and htmx. The new app talks only to the same JSON API as the extension and the MCP server; the backend stays the single place for every rule.</p></div></li>
+    <li><span class="num">ADR-0005</span><div><strong>Summary Files are the record for Sessions</strong><p>An exception to ADR-0001, so summaries stay readable outside the knowledge base and its Sessions can always be rebuilt from the folder. Considered: the knowledge base as the only copy, and the agent writing the file itself. Cost: a summary exists twice, and the file wins on any disagreement.</p></div></li>
   </ol>
 </section>
 

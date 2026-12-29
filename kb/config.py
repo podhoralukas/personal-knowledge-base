@@ -54,6 +54,13 @@ THOUGHT_TITLE_MAX_CHARS = 200
 THOUGHT_DERIVED_TITLE_CHARS = 80
 THOUGHT_PIPELINE_MAX_CHARS = 8_000
 
+# Session Summaries: the id of a Session's Item is derived from its agent and the agent's session id; the
+# pipeline embeds the start of the summary's text.
+SESSION_ID_PREFIX = "session:"
+SESSION_TITLE_MAX_CHARS = 200
+SESSION_PIPELINE_MAX_CHARS = 8_000
+PROJECT_TAG = "project"  # Projects are the Tags under it; the Owner picks them, the tagger never does
+
 # Listings that return whole Items
 LIST_MAX_ITEMS = 1000
 
@@ -115,6 +122,9 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("EMBEDDING_API_KEY", "LLM_API_KEY", "OPENAI_API_KEY")
     )
     embedding_model: str = "text-embedding-3-small"
+
+    # The folder of Summary Files as the app sees it; docker-compose.yml mounts the host's folder there.
+    session_summary_dir: Path | None = None
 
 
 @lru_cache

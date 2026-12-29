@@ -7,18 +7,25 @@ import pytest
 from opensearchpy import OpenSearch
 
 from kb.models import (
+    Agent,
     Annotations,
     CaptureRequest,
     Channel,
     DateRange,
+    Decision,
     Enrichment,
     Item,
     Kind,
+    SessionMeta,
+    SessionRecord,
+    SessionSection,
+    SessionStatus,
+    SessionSummary,
     Tag,
     ThoughtEdit,
     Version,
 )
-from kb.normalize import thought_id
+from kb.normalize import session_item_id, thought_id
 from kb.storage import TagExists, mappings
 from kb.storage.memory import MemoryStorage
 from kb.storage.opensearch import OpenSearchStorage
@@ -290,6 +297,66 @@ def test_keyword_search_matches_the_note(storage, corpus):
     assert [i.id for i in storage.search("zebra", None)] == [soup.id]
 
 
+def session(name: str, decisions: list[str], problems: list[str], embedding: list[float], tags=()) -> Item:
+    return Item(
+        id=f"session-{name}",
+        media_type=Kind.SESSION,
+        first_captured_at=T1,
+        captured_at=T1,
+        current_version_id=f"session-{name}-v1",
+        title=name,
+        text=" ".join([*decisions, *problems]),
+        decisions=decisions,
+        problems=problems,
+        tags=list(tags),
+        embedding=embedding,
+    )
+
+
+@pytest.fixture
+def sessions(storage):
+    pinned = session("pinned", ["Pin zebra 3.9 Reason: fixes readers", "Drop usage"], ["Timeout on upload"], axis(0))
+    broken = session("broken", ["Keep the file"], ["zebra crashes on start Fix: restart"], axis(1))
+    for s in (pinned, broken):
+        storage.put_item(s)
+    return pinned, broken
+
+
+def test_search_in_a_section_looks_only_there(storage, sessions):
+    pinned, broken = sessions
+    decisions = storage.search("zebra", None, section=SessionSection.DECISIONS)
+    problems = storage.search("zebra", None, section=SessionSection.PROBLEMS)
+    assert [(m.id, m.matched) for m in decisions] == [(pinned.id, ["Pin zebra 3.9 Reason: fixes readers"])]
+    assert [(m.id, m.matched) for m in problems] == [(broken.id, ["zebra crashes on start Fix: restart"])]
+
+
+def test_any_search_names_the_decisions_and_problems_that_matched(storage, sessions):
+    pinned, broken = sessions
+    found = {m.id: m.matched for m in storage.search("zebra upload", axis(0))}
+    assert found[pinned.id] == ["Pin zebra 3.9 Reason: fixes readers", "Timeout on upload"]
+    assert found[broken.id] == ["zebra crashes on start Fix: restart"]
+
+
+def test_an_article_matches_no_lines_and_no_section(storage, corpus):
+    assert storage.search("navier", None)[0].matched == []
+    assert storage.search("navier", None, section=SessionSection.DECISIONS) == []
+
+
+def test_untagged_leaves_sessions_out_unless_asked_for(storage, sessions):
+    pinned, broken = sessions
+    article = item("https://example.com/a", T1, [])
+    storage.put_item(article)
+    assert [i.id for i in storage.list_untagged_items()] == [article.id]
+    assert {i.id for i in storage.list_untagged_items(kind=Kind.SESSION)} == {pinned.id, broken.id}
+
+
+def test_list_item_ids_can_leave_out_a_kind(storage, sessions):
+    article = item("https://example.com/a", T1, [])
+    storage.put_item(article)
+    assert storage.list_item_ids(exclude=Kind.SESSION) == [article.id]
+    assert len(storage.list_item_ids()) == 3
+
+
 def test_version_keeps_its_note(storage):
     request = CaptureRequest(url="https://example.com/n", channel=Channel.EXTENSION, note="why I saved it")
     v = Version.create(request, T1, "text")
@@ -468,3 +535,42 @@ def test_kind_filters_lists_and_search(storage):
 def test_a_thoughts_text_is_keyword_searchable(storage):
     storage.put_item(Item.rebuilt([thought(T1, text="Lentils need no soaking.")], Annotations(), T1))
     assert [i.title for i in storage.search("lentils", None)] == ["Soup"]
+
+
+def session_version(at=T1) -> Version:
+    record = SessionRecord(
+        meta=SessionMeta(
+            agent=Agent.CODEX,
+            session_id="rollout-1",
+            folder="/work/kb",
+            branch="main",
+            repo_url="https://example.com/kb.git",
+            model="gpt-x",
+            transcript_path="/home/x/.codex/rollout-1.jsonl",
+        ),
+        summary=SessionSummary(
+            title="Search tuning",
+            status=SessionStatus.PARTIAL,
+            decisions=[Decision(decision="Use min-max", reason="Scores are relative", rejected="Raw scores")],
+            keywords=["min_max"],
+        ),
+    )
+    return Version.session_summary(session_item_id(Agent.CODEX, "rollout-1"), at, record, ["project/kb"])
+
+
+def test_session_version_round_trip(storage):
+    v = session_version()
+    storage.put_version(v)
+    stored = storage.get_version(v.id)
+    assert stored == v
+    assert (stored.kind, stored.owner_tags, stored.session.meta.agent) == (Kind.SESSION, ["project/kb"], Agent.CODEX)
+
+
+def test_session_item_round_trip_kind_filter_and_search(storage):
+    v = session_version()
+    item = Item.rebuilt([v], Annotations(), T1)
+    storage.put_version(v)
+    storage.put_item(item)
+    assert storage.get_item(item.id) == item
+    assert [i.title for i in storage.list_items(kind=Kind.SESSION)] == ["Search tuning"]
+    assert [i.title for i in storage.search("relative", None)] == ["Search tuning"]
