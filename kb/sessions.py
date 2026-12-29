@@ -1,7 +1,7 @@
 """Saving Session Summaries: the app writes the Summary File into the folder mounted from the host, then stores
 the Version (ADR-0005). What it knows about a Session comes from the agent; a Transcript is never read."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from kb.models import SessionRecord, Version
@@ -45,6 +45,8 @@ def save_summary(
     summary_file = SummaryFile(
         at=at or datetime.now(UTC), record=record, project=None if chosen == NO_PROJECT else chosen
     )
+    while (folder / summary_file.name).exists():  # another summary at the same instant
+        summary_file.at += timedelta(milliseconds=1)
     text = summary_file.render()
     if SummaryFile.parse(text).record != record:
         raise ValueError("this summary would not read back from its file: keep each list item on one line")

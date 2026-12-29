@@ -1,6 +1,6 @@
 """Saving a Session Summary into the folder, and rebuilding from the folder through POST /sessions/import."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -63,7 +63,7 @@ class TestSave:
     async def test_the_answer_is_recorded_and_the_summary_stored_from_its_file(self, pipeline, storage, tmp_path):
         version = save_summary(pipeline, tmp_path, record(), project="project/kb", at=T1)
 
-        assert summary_files(tmp_path) == ["2026-11-03-140500-claude-code-c0ffee00-transcript-reader.md"]
+        assert summary_files(tmp_path) == ["2026-11-03-140500000-claude-code-c0ffee00-transcript-reader.md"]
         assert ProjectMap(tmp_path).lookup(FOLDER) == "project/kb"
         assert {t.path for t in storage.get_taxonomy().tags} == {"project", "project/kb"}
         item = storage.get_item(SESSION)
@@ -75,6 +75,19 @@ class TestSave:
         save_summary(pipeline, tmp_path, record(goal="Read more."), at=T2)
         assert len(storage.list_versions(SESSION)) == 2
         assert storage.get_item(SESSION).tags == ["project/kb"]
+
+    @pytest.mark.parametrize("later", [timedelta(), timedelta(milliseconds=300)], ids=["same instant", "same second"])
+    def test_a_changed_summary_right_after_another_gets_its_own_file_and_version(
+        self, pipeline, storage, tmp_path, later
+    ):
+        save_summary(pipeline, tmp_path, record(), project="none", at=T1)
+        first_file = summary_files(tmp_path)[0]
+        first_text = (tmp_path / first_file).read_text(encoding="utf-8")
+        save_summary(pipeline, tmp_path, record(goal="Read more."), at=T1 + later)
+
+        assert len(summary_files(tmp_path)) == len(storage.list_versions(SESSION)) == 2
+        assert (tmp_path / first_file).read_text(encoding="utf-8") == first_text
+        assert "Read more." in storage.get_item(SESSION).text
 
     def test_an_ask_folder_needs_the_answer_every_time(self, pipeline, storage, tmp_path):
         ProjectMap(tmp_path).record(FOLDER, ASK)

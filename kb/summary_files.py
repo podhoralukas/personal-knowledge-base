@@ -44,7 +44,8 @@ class SummaryFile(BaseModel):
     def name(self) -> str:
         """`<date>-<time>-<agent>-<session id start>-<title>.md`: one per Version, sorted by time."""
         meta = self.record.meta
-        when = self.at.astimezone(UTC).strftime("%Y-%m-%d-%H%M%S")
+        at = self.at.astimezone(UTC)
+        when = f"{at:%Y-%m-%d-%H%M%S}{at.microsecond // 1000:03}"  # to the millisecond, as in the Version's id
         return f"{when}-{meta.agent}-{meta.session_id[:8]}-{slug(self.record.summary.title)}.md"
 
     def render(self) -> str:
@@ -171,7 +172,9 @@ class ProjectMap:
         """The entry that covers `folder`: a Project, `none` or `ask`; None for a folder not seen before."""
         if self.folders.get(folder) == ASK:
             return ASK
-        covering = [f for f, v in self.folders.items() if v != ASK and (folder == f or folder.startswith(f"{f}/"))]
+        covering = [
+            f for f, v in self.folders.items() if v != ASK and (folder == f or folder.startswith(f"{f.rstrip('/')}/"))
+        ]
         return self.folders[max(covering, key=len)] if covering else None
 
     def record(self, folder: str, value: str) -> None:

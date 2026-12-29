@@ -295,6 +295,19 @@ test("a Codex Session resumes with codex and has no VS Code link", async () => {
   expect(pane().queryByRole("link", { name: "Open in VS Code ↗" })).not.toBeInTheDocument();
 });
 
+test("a Session on a branch named like its agent shows both, each under its own key", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    fakeApi({ items: [SESSION], versions: sessionVersions({ agent: "codex", branch: "codex" }) });
+    await open("/app/?item=s1");
+
+    expect(await pane().findAllByText("codex")).toHaveLength(2);
+    expect(logged).not.toHaveBeenCalled();
+  } finally {
+    logged.mockRestore();
+  }
+});
+
 test("a Session whose embedding failed offers a retry, and still shows its summary", async () => {
   const [failed, older] = sessionVersions();
   const api = fakeApi({ items: [SESSION], versions: [{ ...failed, status: "failed", error: "down" }, older] });

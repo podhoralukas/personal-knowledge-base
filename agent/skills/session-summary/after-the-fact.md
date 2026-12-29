@@ -4,10 +4,12 @@ You were not in this Session, so its Transcript is your only source and the summ
 
 ## 1. Find the Transcript
 
-- **By id:** `ls ~/.claude/projects/*/<id>.jsonl ~/.codex/sessions/*/*/*/rollout-*-<id>.jsonl`
+Codex moves the Transcript of an archived Session from `sessions` to `archived_sessions`, so search both.
+
+- **By id:** `find ~/.claude/projects ~/.codex/sessions ~/.codex/archived_sessions \( -name '<id>.jsonl' -o -name 'rollout-*-<id>.jsonl' \) 2>/dev/null`
 - **By pick:** list the newest for the Owner to choose from, with each one's first prompt:
   - Claude Code: `ls -t ~/.claude/projects/<folder>/*.jsonl | head`, with every character of the folder's path other than letters, digits and `-` written as `-`
-  - Codex: `grep -l '"cwd":"<folder>"' ~/.codex/sessions/*/*/*/rollout-*.jsonl`, newest first by the date in the name
+  - Codex: `grep -rl --include='rollout-*.jsonl' '"cwd":"<folder>"' ~/.codex/sessions ~/.codex/archived_sessions 2>/dev/null`, newest first by the date in the name
 
 ## 2. Identify the Session
 

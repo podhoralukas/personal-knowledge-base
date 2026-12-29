@@ -60,7 +60,9 @@ class TestFormat:
         assert text.endswith("## Keywords\n\n- POST /sessions\n- projects.yaml\n")
 
     def test_the_name_is_time_agent_session_and_title(self):
-        assert SummaryFile(at=AT, record=record()).name == "2026-11-03-140500-codex-0a0a0a0a-pridat-import-souhrnu.md"
+        at = AT.replace(microsecond=7_000)
+        name = "2026-11-03-140500007-codex-0a0a0a0a-pridat-import-souhrnu.md"
+        assert SummaryFile(at=at, record=record()).name == name
 
     @pytest.mark.parametrize(
         "body, error",
@@ -129,6 +131,11 @@ class TestProjectMap:
     )
     def test_lookup(self, projects, folder, entry):
         assert projects.lookup(folder) == entry
+
+    def test_the_root_folder_covers_every_folder_without_an_entry_of_its_own(self, projects):
+        projects.record("/", "project/example")
+        assert projects.lookup("/") == projects.lookup("/work") == "project/example"
+        assert projects.lookup("/home/owner/sazuu/x") == "project/sazuu"
 
     def test_it_is_kept_in_the_folder(self, projects, tmp_path):
         assert ProjectMap(tmp_path).folders == projects.folders

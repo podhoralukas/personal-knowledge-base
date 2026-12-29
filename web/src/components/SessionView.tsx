@@ -19,12 +19,18 @@ export function resumeCommand({ agent, session_id, folder }: SessionRecord["meta
 /** A Session Summary with where its Session ran and how to get back to it. */
 export function SessionView({ record }: { record: SessionRecord }) {
   const { meta, summary, after_the_fact: afterTheFact } = record;
-  const facts = [summary.status, meta.agent, meta.model, meta.branch, afterTheFact && "written afterwards"].filter(Boolean);
+  const facts = Object.entries({
+    status: summary.status,
+    agent: meta.agent,
+    model: meta.model,
+    branch: meta.branch,
+    afterTheFact: afterTheFact && "written afterwards",
+  }).filter(([, fact]) => fact);
   return (
     <>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.85rem] text-muted-foreground">
-        {facts.map((fact, i) => (
-          <span key={String(fact)} className="contents">
+        {facts.map(([name, fact], i) => (
+          <span key={name} className="contents">
             {i > 0 && <Dot />}
             <span>{fact}</span>
           </span>
