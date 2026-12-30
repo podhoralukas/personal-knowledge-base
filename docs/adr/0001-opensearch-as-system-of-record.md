@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0006
 date: 2026-09-18
 ---
 # OpenSearch is the only database, with `items` as current view and `versions` as append-only history

@@ -53,7 +53,7 @@ The Owner's free text on an Item, part of its Annotations. A note written with a
 _Avoid_: comment, description (that is a Tag's), thought (that is an Item of its own)
 
 **Owner**:
-The single person whose knowledge base this is. Each deployment has exactly one.
+The person whose knowledge base this is. Each knowledge base has exactly one Owner, and every Item, Version, Tag, Annotation and Project in it is theirs alone; a deployment can hold the knowledge bases of several Owners, none of whom sees another's.
 _Avoid_: user, tenant, account
 
 **Session**:
